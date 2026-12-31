@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Food Web Yarn Simulation 3D Lab | ಆಹಾರ ಜಾಲದ ಸಮತೋಲನ ಆಟ</title>
+
+  <!-- Tailwind CSS for responsive frosted glassmorphic HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts supporting English & Kannada Unicode -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Three.js ES Module Importmap (jsDelivr CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', 'Noto Sans Kannada', sans-serif;
+      background: #061016; color: #f8fafc; user-select: none;
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; }
+    #label-container { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+
+    .glass {
+      background: rgba(10, 22, 28, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(52, 211, 153, 0.2);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
+    }
+
+    /* 3D CSS2D Callout Labels */
+    .label-3d {
+      padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700;
+      line-height: 1.25; white-space: nowrap; color: #f8fafc;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.25s ease;
+    }
+    .label-3d.producer { background: rgba(6, 78, 59, 0.92); border-color: rgba(52, 211, 153, 0.6); color: #d1fae5; }
+    .label-3d.primary { background: rgba(14, 116, 144, 0.92); border-color: rgba(103, 232, 249, 0.6); color: #cffafe; }
+    .label-3d.secondary { background: rgba(180, 83, 9, 0.92); border-color: rgba(253, 224, 71, 0.6); color: #fef9c3; }
+    .label-3d.tertiary { background: rgba(153, 27, 27, 0.92); border-color: rgba(248, 113, 113, 0.6); color: #fee2e2; }
+    .label-3d.decomposer { background: rgba(88, 28, 135, 0.92); border-color: rgba(216, 180, 254, 0.6); color: #f3e8ff; }
+    .label-3d.removed { opacity: 0.32 !important; text-decoration: line-through; }
+    .labels-hidden .label-3d { opacity: 0; visibility: hidden; }
+
+    .btn-active {
+      background: #059669 !important; color: #ffffff !important; border-color: #34d399 !important;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.45);
+    }
+    .btn-removed {
+      background: #dc2626 !important; color: #ffffff !important; border-color: #f87171 !important;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+    }
+    .step-pill-active { background: #059669; color: #ffffff; box-shadow: 0 2px 10px rgba(16, 185, 129, 0.45); }
+    .step-pill-done { background: #0284c7; color: #ffffff; }
+
+    @keyframes handBob {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-3px) scale(1.08); }
+    }
+    .hand-anim { animation: handBob 1.3s infinite ease-in-out; display: inline-block; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Canvas & CSS2D Labels -->
+  <div id="canvas-container"></div>
+  <div id="label-container"></div>
+
+  <!-- TOP HUD BAR -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 max-w-full">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-amber-500 flex items-center justify-center text-white shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"/>
+          <path stroke-linecap="round" d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 id="ui-title" class="text-sm sm:text-base font-bold leading-tight text-white truncate">
+          Food Web Yarn Simulation
+        </h1>
+        <p id="ui-subtitle" class="text-[10px] sm:text-xs text-emerald-200/80 truncate">
+          Grade 8 Science • Ecological Interdependence
+        </p>
+      </div>
+    </div>
+
+    <div class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
+      <!-- Ecosystem Stability Meter -->
+      <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2">
+        <span id="ui-stab-lbl" class="text-[10px] sm:text-xs font-semibold text-slate-300">Stability</span>
+        <div class="w-16 sm:w-24 h-2 rounded-full bg-white/15 overflow-hidden">
+          <div id="stab-bar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%;"></div>
+        </div>
+        <span id="stab-val" class="font-mono text-xs font-bold text-emerald-300 w-9 text-right">100%</span>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="hidden md:flex items-center glass rounded-2xl p-1 gap-0.5">
+        <button data-cam="arena" class="cam-btn btn-active px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-200 cursor-pointer">3D Arena</button>
+        <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-200 cursor-pointer">Top Web</button>
+      </div>
+
+      <button id="btn-lang" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer">
+        ಕನ್ನಡ
+      </button>
+      <button id="btn-labels" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer btn-active">
+        <span id="ui-lbl-btn">Labels: ON</span>
+      </button>
+      <button id="btn-info" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-300 border-amber-400/30 cursor-pointer">
+        <span id="ui-info-btn">MORE INFO</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- COLLAPSE WARNING BANNER -->
+  <div id="collapse-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 glass bg-rose-950/90 border border-rose-400/60 rounded-full px-4 py-1.5 text-xs font-bold text-rose-200 shadow-lg flex items-center gap-2">
+    <span>🚨</span>
+    <span id="ui-collapse-msg">Trophic Cascade! Removing Sun or Grass collapses the entire food web!</span>
+  </div>
+
+  <!-- FLOATING RAYCASTER SPECIES INSPECT CARD -->
+  <div id="species-card" class="hidden fixed right-2 top-20 z-20 glass rounded-2xl p-3.5 w-60 sm:w-64 transition-all">
+    <div class="flex items-center justify-between mb-1.5">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="sc-dot" class="w-3.5 h-3.5 rounded-full border border-white/40 shrink-0"></span>
+        <h3 id="sc-title" class="text-sm font-bold text-white truncate">Frog</h3>
+      </div>
+      <button id="sc-close" type="button" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+    </div>
+    <div class="mb-2">
+      <span id="sc-trophic" class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-500/40">Secondary Consumer</span>
+    </div>
+    <p id="sc-desc" class="text-[11px] text-slate-300 leading-snug mb-2.5"></p>
+    <button id="sc-toggle-btn" type="button" class="w-full py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer">
+      Remove Species
+    </button>
+  </div>
+
+  <!-- BOTTOM GUIDED 4-STEP CARD & QUICK REMOVE CONTROLS -->
+  <footer class="fixed bottom-2 left-2 right-2 z-20 flex justify-center pointer-events-none">
+    <div class="glass pointer-events-auto rounded-2xl p-2.5 sm:p-3 w-full max-w-5xl space-y-2">
+      <!-- 4 Step Progress Pills -->
+      <div class="flex items-center gap-1">
+        <div id="pill-1" class="step-pill-active flex-1 text-center py-1 rounded-lg text-[9px] sm:text-xs font-bold transition">1. Energy Base</div>
+        <div id="pill-2" class="bg-slate-700/70 text-slate-300 flex-1 text-center py-1 rounded-lg text-[9px] sm:text-xs font-bold transition">2. Herbivores</div>
+        <div id="pill-3" class="bg-slate-700/70 text-slate-300 flex-1 text-center py-1 rounded-lg text-[9px] sm:text-xs font-bold transition">3. Predators</div>
+        <div id="pill-4" class="bg-slate-700/70 text-slate-300 flex-1 text-center py-1 rounded-lg text-[9px] sm:text-xs font-bold transition">4. Test Cascade</div>
+      </div>
+
+      <!-- Prompt + Controls Row -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div class="flex items-start gap-2 min-w-0">
+          <span class="hand-anim text-base shrink-0">✋</span>
+          <div class="min-w-0">
+            <p id="ui-step-prompt" class="text-[11px] sm:text-xs text-slate-100 leading-snug">
+              Step 1: Drag the Sun and Grass/Tree pedestals onto the glowing forest-floor slots to start the web!
+            </p>
+            <span id="ui-step-badge" class="inline-block mt-1 text-[10px] font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-500/30 px-2 py-0.5 rounded-full">0 / 2 Placed</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <!-- Step 4 Quick Remove/Restore & Energy Pulse -->
+          <div id="step4-controls" class="hidden flex flex-wrap items-center gap-1">
+            <button data-toggle="frog" class="sp-toggle-btn px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-rose-600 text-white text-[11px] font-semibold transition cursor-pointer">Frog</button>
+            <button data-toggle="honeybee" class="sp-toggle-btn px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-rose-600 text-white text-[11px] font-semibold transition cursor-pointer">Honeybee</button>
+            <button data-toggle="grass" class="sp-toggle-btn px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-rose-600 text-white text-[11px] font-semibold transition cursor-pointer">Grass</button>
+            <button data-toggle="sun" class="sp-toggle-btn px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-rose-600 text-white text-[11px] font-semibold transition cursor-pointer">Sun</button>
+            <button id="btn-pulse" type="button" class="btn-active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition cursor-pointer">
+              <span id="ui-pulse-btn">Pulse: ON</span>
+            </button>
+          </div>
+
+          <button id="btn-prev" type="button" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer disabled:opacity-40" disabled>
+            ← <span id="ui-prev-btn">Prev</span>
+          </button>
+          <button id="btn-next" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
+            <span id="ui-next-btn">Next</span> →
+          </button>
+          <button id="btn-auto" type="button" class="px-2.5 py-1.5 rounded-xl bg-sky-700/85 hover:bg-sky-600 text-white text-xs font-semibold border border-sky-400/30 transition cursor-pointer">
+            <span id="ui-auto-btn">Auto-Arrange</span>
+          </button>
+          <button id="btn-reset" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-700/80 hover:bg-rose-600 text-white text-xs font-semibold transition cursor-pointer">
+            <span id="ui-reset-btn">Reset</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MORE INFO MODAL -->
+  <div id="info-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass bg-slate-900/95 rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-white/20">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+        <h2 id="info-modal-title" class="text-base sm:text-lg font-bold text-white">Food Web Yarn Simulation — Concept Guide</h2>
+        <button id="info-close" type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="info-modal-body" class="p-5 overflow-y-auto custom-scroll space-y-3.5 text-xs sm:text-sm text-slate-200 leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 glass rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-lg pointer-events-none"></div>
+
+  <!-- MAIN THREE.JS SIMULATION SCRIPT -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+    // -------------------------------------------------------------------------
+    // 1. 11 SPECIES DATA & ECOLOGICAL EDGES
+    // -------------------------------------------------------------------------
+    const SPECIES = [
+      { id: 'sun',        step: 1, trophic: 'producer',   color: 0xfacc15, en: 'Sun',         kn: 'ಸೂರ್ಯ',           roleEn: 'Energy Source',      roleKn: 'ಶಕ್ತಿಯ ಮೂಲ',        descEn: 'Primary energy source for all life through photosynthesis.', descKn: 'ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆಗೆ ಶಕ್ತಿಯ ಮೂಲ.' },
+      { id: 'grass',      step: 1, trophic: 'producer',   color: 0x22c55e, en: 'Grass/Tree',  kn: 'ಹುಲ್ಲು / ಮರ',      roleEn: 'Producer',           roleKn: 'ಉತ್ಪಾದಕ',            descEn: 'Converts sunlight into food for herbivores and pollinators.', descKn: 'ಸೂರ್ಯನ ಬೆಳಕಿನಿಂದ ಆಹಾರ ತಯಾರಿಸುತ್ತದೆ.' },
+      { id: 'grasshopper',step: 2, trophic: 'primary',    color: 0x84cc16, en: 'Grasshopper', kn: 'ಮಿಡತೆ',           roleEn: 'Primary Consumer',   roleKn: 'ಪ್ರಾಥಮಿಕ ಗ್ರಾಹಕ',    descEn: 'Feeds on grass; key prey for frogs and owls.', descKn: 'ಹುಲ್ಲು ತಿನ್ನುತ್ತದೆ; ಕಪ್ಪೆ ಮತ್ತು ಪಕ್ಷಿಗಳ ಆಹಾರ.' },
+      { id: 'honeybee',   step: 2, trophic: 'primary',    color: 0xfbbf24, en: 'Honeybee',    kn: 'ಜೇನುನೊಣ',         roleEn: 'Pollinator',         roleKn: 'ಪರಾಗಸ್ಪರ್ಶಕ',        descEn: 'Pollinates plants and trees so fruits and seeds grow.', descKn: 'ಸಸ್ಯಗಳ ಪರಾಗಸ್ಪರ್ಶ ನಡೆಸಿ ಹಣ್ಣು-ಬೀಜ ಬೆಳೆಯಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.' },
+      { id: 'mouse',      step: 2, trophic: 'primary',    color: 0x94a3b8, en: 'Mouse',       kn: 'ಇಲಿ',             roleEn: 'Primary Consumer',   roleKn: 'ಪ್ರಾಥಮಿಕ ಗ್ರಾಹಕ',    descEn: 'Eats seeds and grass; feeds snakes and owls.', descKn: 'ಬೀಜ ಮತ್ತು ಹುಲ್ಲು ತಿನ್ನುತ್ತದೆ; ಹಾವು ಮತ್ತು ಗೂಬೆಯ ಆಹಾರ.' },
+      { id: 'deer',       step: 2, trophic: 'primary',    color: 0xd97706, en: 'Deer',        kn: 'ಜಿಂಕೆ',           roleEn: 'Primary Consumer',   roleKn: 'ಪ್ರಾಥಮಿಕ ಗ್ರಾಹಕ',    descEn: 'Grazes on grass and leaves; main prey for the tiger.', descKn: 'ಹುಲ್ಲು ತಿನ್ನುತ್ತದೆ; ಹುಲಿಯ ಮುಖ್ಯ ಆಹಾರ.' },
+      { id: 'frog',       step: 3, trophic: 'secondary',  color: 0x10b981, en: 'Frog',        kn: 'ಕಪ್ಪೆ',           roleEn: 'Secondary Consumer', roleKn: 'ದ್ವಿತೀಯಕ ಗ್ರಾಹಕ',    descEn: 'Controls insect populations; eaten by snakes.', descKn: 'ಕೀಟಗಳ ಸಂಖ್ಯೆಯನ್ನು ನಿಯಂತ್ರಿಸುತ್ತದೆ; ಹಾವಿನ ಆಹಾರ.' },
+      { id: 'snake',      step: 3, trophic: 'secondary',  color: 0x65a30d, en: 'Snake',       kn: 'ಹಾವು',            roleEn: 'Secondary Consumer', roleKn: 'ದ್ವಿತೀಯಕ ಗ್ರಾಹಕ',    descEn: 'Preys on frogs and mice; eaten by owls/eagles.', descKn: 'ಕಪ್ಪೆ ಮತ್ತು ಇಲಿಗಳನ್ನು ತಿನ್ನುತ್ತದೆ; ಗೂಬೆ/ಹದ್ದಿನ ಆಹಾರ.' },
+      { id: 'owl',        step: 3, trophic: 'tertiary',   color: 0xa16207, en: 'Owl/Eagle',   kn: 'ಗೂಬೆ / ಹದ್ದು',    roleEn: 'Tertiary Consumer',  roleKn: 'ತೃತೀಯಕ ಗ್ರಾಹಕ',      descEn: 'Top bird predator feeding on mice, snakes, and insects.', descKn: 'ಇಲಿ, ಹಾವು ಮತ್ತು ಕೀಟಗಳನ್ನು ಬೇಟೆಯಾಡುವ ಪಕ್ಷಿ.' },
+      { id: 'tiger',      step: 3, trophic: 'tertiary',   color: 0xf97316, en: 'Tiger',       kn: 'ಹುಲಿ',            roleEn: 'Apex Predator',      roleKn: 'ಅಗ್ರ ಬೇಟೆಗಾರ',       descEn: 'Apex predator controlling deer population to protect forests.', descKn: 'ಜಿಂಕೆಗಳ ಸಂಖ್ಯೆಯನ್ನು ನಿಯಂತ್ರಿಸುವ ಅಗ್ರ ಬೇಟೆಗಾರ.' },
+      { id: 'decomposer', step: 3, trophic: 'decomposer', color: 0xa855f7, en: 'Decomposers', kn: 'ವಿಘಟಕರು',         roleEn: 'Decomposer',         roleKn: 'ವಿಘಟಕರು',            descEn: 'Fungi & bacteria recycle dead matter back into soil nutrients.', descKn: 'ಸತ್ತ ಜೀವಿಗಳನ್ನು ಮಣ್ಣಿನ ಪೋಷಕಾಂಶಗಳಾಗಿ ಮರುಬಳಕೆ ಮಾಡುತ್ತವೆ.' }
+    ];
+
+    // Directed food web / pollination edges
+    const EDGES = [
+      { from: 'sun', to: 'grass' },
+      { from: 'grass', to: 'grasshopper' },
+      { from: 'grass', to: 'honeybee' },
+      { from: 'honeybee', to: 'grass' },
+      { from: 'grass', to: 'mouse' },
+      { from: 'grass', to: 'deer' },
+      { from: 'grasshopper', to: 'frog' },
+      { from: 'grasshopper', to: 'owl' },
+      { from: 'frog', to: 'snake' },
+      { from: 'mouse', to: 'snake' },
+      { from: 'mouse', to: 'owl' },
+      { from: 'snake', to: 'owl' },
+      { from: 'deer', to: 'tiger' },
+      { from: 'tiger', to: 'decomposer' },
+      { from: 'owl', to: 'decomposer' },
+      { from: 'decomposer', to: 'grass' }
+    ];
+
+    const I18N = {
+      en: {
+        title: "Food Web Yarn Simulation",
+        subtitle: "Grade 8 Science • Ecological Interdependence",
+        langBtn: "ಕನ್ನಡ", labelsOn: "Labels: ON", labelsOff: "Labels: OFF", infoBtn: "MORE INFO",
+        stabLbl: "Stability", prevBtn: "Prev", nextBtn: "Next", autoBtn: "Auto-Arrange", resetBtn: "Reset",
+        pulseOn: "Pulse: ON", pulseOff: "Pulse: OFF",
+        p1: "1. Energy Base", p2: "2. Herbivores", p3: "3. Predators", p4: "4. Test Cascade",
+        step1Prompt: "Step 1: Drag the Sun and Grass/Tree pedestals onto their glowing forest-floor slots!",
+        step2Prompt: "Step 2: Drag the 4 Primary Consumers (Grasshopper, Honeybee, Mouse, Deer) into the circle.",
+        step3Prompt: "Step 3: Drag the Predators & Decomposers (Frog, Snake, Owl, Tiger, Decomposers) to weave the yarn web!",
+        step4Prompt: "Step 4: Click any species pedestal or use buttons to Remove/Restore and watch cascading disruptions!",
+        placedFmt: (a, b) => `${a} / ${b} Placed`,
+        readyTest: "Click Pedestals to Test",
+        removeBtn: "Remove Species", restoreBtn: "Restore Species",
+        collapseMsg: "Trophic Cascade! Removing Sun or Grass collapses the entire food web!",
+        toastSnap: "Connected to the food web!",
+        toastAuto: "Food web woven! Remove a species to test cascades.",
+        toastReset: "Food web reset to Step 1.",
+        infoTitle: "Food Web Yarn Simulation — Concept Guide",
+        infoHTML: `
+          <div class="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/30">
+            <h3 class="font-bold text-emerald-300 mb-1">1. Food Chain vs. Food Web</h3>
+            <p>A <strong>food chain</strong> shows one straight path of energy. A <strong>food web</strong> connects many overlapping chains—showing how interdependent every species is in a forest ecosystem.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/30">
+            <h3 class="font-bold text-amber-300 mb-1">2. Keystone Species &amp; Pollination</h3>
+            <p>Removing the <strong>Honeybee</strong> weakens plant pollination. Removing the <strong>Frog</strong> causes insect populations to boom and snakes to lose food. Removing <strong>Sun</strong> or <strong>Grass</strong> collapses the entire web!</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-purple-950/60 border border-purple-500/30">
+            <h3 class="font-bold text-purple-300 mb-1">3. Role of Decomposers</h3>
+            <p>Fungi and bacteria break down dead organisms and return essential nutrients to the soil—completing the cycle of life.</p>
+          </div>
+        `
+      },
+      kn: {
+        title: "ಆಹಾರ ಜಾಲದ ಸಮತೋಲನ ಆಟ – 'ದಾರದ ಜಾಲ'",
+        subtitle: "8ನೇ ತರಗತಿ ವಿಜ್ಞಾನ • ಪರಿಸರ ಪರಸ್ಪರ ಅವಲಂಬನೆ",
+        langBtn: "English", labelsOn: "ಲೇಬಲ್‌ಗಳು: ಆನ್", labelsOff: "ಲೇಬಲ್‌ಗಳು: ಆಫ್", infoBtn: "ಹೆಚ್ಚಿನ ಮಾಹಿತಿ",
+        stabLbl: "ಸ್ಥಿರತೆ", prevBtn: "ಹಿಂದೆ", nextBtn: "ಮುಂದೆ", autoBtn: "ಸ್ವಯಂ ಜೋಡಿಸಿ", resetBtn: "ಮರುಹೊಂದಿಸಿ",
+        pulseOn: "ಶಕ್ತಿ ಪ್ರವಾಹ: ಆನ್", pulseOff: "ಶಕ್ತಿ ಪ್ರವಾಹ: ಆಫ್",
+        p1: "1. ಶಕ್ತಿ ಮೂಲ", p2: "2. ಸಸ್ಯಾಹಾರಿಗಳು", p3: "3. ಬೇಟೆಗಾರರು", p4: "4. ಜಾಲ ಪರೀಕ್ಷೆ",
+        step1Prompt: "ಹಂತ 1: ಸೂರ್ಯ ಮತ್ತು ಹುಲ್ಲು/ಮರ ಪೀಠಗಳನ್ನು ಹೊಳೆಯುವ ವೃತ್ತದ ಸ್ಥಾನಗಳಿಗೆ ಎಳೆದು ಇರಿಸಿ!",
+        step2Prompt: "ಹಂತ 2: 4 ಪ್ರಾಥಮಿಕ ಗ್ರಾಹಕರನ್ನು (ಮಿಡತೆ, ಜೇನುನೊಣ, ಇಲಿ, ಜಿಂಕೆ) ವೃತ್ತಕ್ಕೆ ಎಳೆಯಿರಿ.",
+        step3Prompt: "ಹಂತ 3: ಬೇಟೆಗಾರರು ಮತ್ತು ವಿಘಟಕರನ್ನು (ಕಪ್ಪೆ, ಹಾವು, ಗೂಬೆ, ಹುಲಿ, ವಿಘಟಕರು) ಇರಿಸಿ ಜಾಲವನ್ನು ಹೆಣೆಯಿರಿ!",
+        step4Prompt: "ಹಂತ 4: ಯಾವುದೇ ಜೀವಿಯನ್ನು ತೆಗೆದುಹಾಕಿ / ಮರುಸ್ಥಾಪಿಸಿ ಮತ್ತು ಆಹಾರ ಜಾಲದ ಮೇಲಿನ ಪರಿಣಾಮವನ್ನು ನೋಡಿ!",
+        placedFmt: (a, b) => `${a} / ${b} ಜೋಡಿಸಲಾಗಿದೆ`,
+        readyTest: "ಜೀವಿಗಳ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿ",
+        removeBtn: "ಜೀವಿಯನ್ನು ತೆಗೆಯಿರಿ", restoreBtn: "ಮರುಸ್ಥಾಪಿಸಿ",
+        collapseMsg: "ಸಂಪೂರ್ಣ ಕುಸಿತ! ಸೂರ್ಯ ಅಥವಾ ಹುಲ್ಲನ್ನು ತೆಗೆದರೆ ಇಡೀ ಆಹಾರ ಜಾಲ ಕುಸಿಯುತ್ತದೆ!",
+        toastSnap: "ಆಹಾರ ಜಾಲಕ್ಕೆ ಜೋಡಿಸಲಾಗಿದೆ!",
+        toastAuto: "ಆಹಾರ ಜಾಲ ಸಿದ್ಧವಾಗಿದೆ! ಜೀವಿಯನ್ನು ತೆಗೆದು ಪರೀಕ್ಷಿಸಿ.",
+        toastReset: "ಹಂತ 1 ಕ್ಕೆ ಮರುಹೊಂದಿಸಲಾಗಿದೆ.",
+        infoTitle: "ಆಹಾರ ಜಾಲದ ಸಮತೋಲನ — ಮಾಹಿತಿ",
+        infoHTML: `
+          <div class="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/30">
+            <h3 class="font-bold text-emerald-300 mb-1">1. ಆಹಾರ ಸರಪಳಿ vs ಆಹಾರ ಜಾಲ</h3>
+            <p><strong>ಆಹಾರ ಸರಪಳಿ</strong> ಒಂದೇ ನೇರ ಮಾರ್ಗವನ್ನು ತೋರಿಸುತ್ತದೆ. <strong>ಆಹಾರ ಜಾಲವು</strong> ಅನೇಕ ಸರಪಳಿಗಳನ್ನು ಜೋಡಿಸಿ ಪರಿಸರದ ಪರಸ್ಪರ ಅವಲಂಬನೆಯನ್ನು ತೋರಿಸುತ್ತದೆ.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/30">
+            <h3 class="font-bold text-amber-300 mb-1">2. ಪರಾಗಸ್ಪರ್ಶ ಮತ್ತು ಸಮತೋಲನ</h3>
+            <p><strong>ಜೇನುನೊಣ</strong> ಇಲ್ಲದಿದ್ದರೆ ಸಸ್ಯಗಳ ಪರಾಗಸ್ಪರ್ಶ ಕುಂಠಿತವಾಗುತ್ತದೆ. <strong>ಕಪ್ಪೆ</strong> ತೆಗೆದರೆ ಮಿಡತೆಗಳು ಹೆಚ್ಚಾಗಿ ಹಾವುಗಳಿಗೆ ಆಹಾರ ಕಡಿಮೆಯಾಗುತ್ತದೆ.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-purple-950/60 border border-purple-500/30">
+            <h3 class="font-bold text-purple-300 mb-1">3. ವಿಘಟಕರ ಪಾತ್ರ</h3>
+            <p>ಶಿಲೀಂಧ್ರಗಳು ಮತ್ತು ಬ್ಯಾಕ್ಟೀರಿಯಾಗಳು ಸತ್ತ ಜೀವಿಗಳನ್ನು ವಿಘಟಿಸಿ ಮಣ್ಣಿಗೆ ಪೋಷಕಾಂಶಗಳನ್ನು ಮರಳಿ ನೀಡುತ್ತವೆ.</p>
+          </div>
+        `
+      }
+    };
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.18);
+      } catch (_) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. SIMULATION STATE
+    // -------------------------------------------------------------------------
+    let lang = 'en';
+    let labelsVisible = true;
+    let currentStep = 1;
+    let pulseOn = true;
+    let selectedId = null;
+
+    const placed = {};
+    const removed = {};
+    SPECIES.forEach(s => { placed[s.id] = false; removed[s.id] = false; });
+
+    const RING_R = 4.55;
+    const nodePos = {};
+    SPECIES.forEach((s, idx) => {
+      const a = (idx / SPECIES.length) * Math.PI * 2 - Math.PI / 2;
+      nodePos[s.id] = new THREE.Vector3(Math.cos(a) * RING_R, 0, Math.sin(a) * RING_R);
+    });
+
+    // -------------------------------------------------------------------------
+    // 3. PROCEDURAL FOREST ARENA TEXTURE & LIGHTING
+    // -------------------------------------------------------------------------
+    function createForestFloorTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(256, 256, 30, 256, 256, 260);
+      g.addColorStop(0, '#1a2e22'); g.addColorStop(0.55, '#13221a'); g.addColorStop(1, '#0b1410');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const r = Math.random();
+        ctx.fillStyle = r > 0.65 ? 'rgba(34,197,94,0.14)' : (r > 0.35 ? 'rgba(101,163,13,0.10)' : 'rgba(92,64,42,0.18)');
+        const s = 1 + Math.random() * 3.5;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, s, s);
+      }
+      ctx.strokeStyle = 'rgba(52,211,153,0.14)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(256, 256, 178, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(256, 256, 95, 0, Math.PI * 2); ctx.stroke();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createBarkTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a3222'; ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(28,18,10,0.35)' : 'rgba(120,84,56,0.25)';
+        ctx.fillRect(Math.random() * 256, 0, 2 + Math.random() * 5, 256);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const container = document.getElementById('canvas-container');
+    const labelContainer = document.getElementById('label-container');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x061016);
+    scene.fog = new THREE.FogExp2(0x061016, 0.03);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const CAM_PRESETS = {
+      arena: { pos: new THREE.Vector3(0, 8.8, 12.6), target: new THREE.Vector3(0, 0.6, 0) },
+      top:   { pos: new THREE.Vector3(0, 15.8, 0.8), target: new THREE.Vector3(0, 0.2, 0) }
+    };
+    let camAnim = null;
+    camera.position.copy(CAM_PRESETS.arena.pos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelContainer.appendChild(labelRenderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(CAM_PRESETS.arena.target);
+    controls.enableDamping = true; controls.dampingFactor = 0.06;
+    controls.minDistance = 5; controls.maxDistance = 24;
+    controls.maxPolarAngle = Math.PI * 0.48;
+
+    scene.add(new THREE.HemisphereLight(0xd1fae5, 0x0f172a, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    dirLight.position.set(6, 14, 8); dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    scene.add(dirLight);
+    const rimLight = new THREE.PointLight(0x10b981, 0.6, 22);
+    rimLight.position.set(-7, 5, -6); scene.add(rimLight);
+
+    const barkTex = createBarkTexture();
+    const arena = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.8, 7.1, 0.36, 64),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(), roughness: 0.92 })
+    );
+    arena.position.y = -0.18; arena.receiveShadow = true; scene.add(arena);
+
+    const rimBorder = new THREE.Mesh(
+      new THREE.TorusGeometry(6.82, 0.14, 12, 64),
+      new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.88 })
+    );
+    rimBorder.rotation.x = Math.PI / 2; rimBorder.position.y = 0.02; scene.add(rimBorder);
+
+    const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.95 });
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.1 + Math.random() * 5.2;
+      const peb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.08 + Math.random() * 0.1, 0), i % 3 === 0 ? mossMat : pebbleMat);
+      peb.position.set(Math.cos(a) * r, 0.03, Math.sin(a) * r);
+      peb.scale.set(1.2, 0.55, 1.0); peb.rotation.y = Math.random() * Math.PI;
+      peb.receiveShadow = true; scene.add(peb);
+    }
+
+    // Floating ambient fireflies
+    const fireflyCount = 48;
+    const ffGeo = new THREE.BufferGeometry();
+    const ffPositions = new Float32Array(fireflyCount * 3);
+    for (let i = 0; i < fireflyCount; i++) {
+      const a = Math.random() * Math.PI * 2; const r = Math.random() * 6.2;
+      ffPositions[i * 3] = Math.cos(a) * r;
+      ffPositions[i * 3 + 1] = 0.6 + Math.random() * 2.8;
+      ffPositions[i * 3 + 2] = Math.sin(a) * r;
+    }
+    ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
+    const fireflies = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: 0xfef08a, size: 0.08, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending }));
+    scene.add(fireflies);
+
+    // -------------------------------------------------------------------------
+    // 4. SPECIES PEDESTALS, SCULPTURES, SNAP SLOTS & YARN EDGES
+    // -------------------------------------------------------------------------
+    function makeLabel(text, cls = '') {
+      const el = document.createElement('div');
+      el.className = 'label-3d ' + cls;
+      el.textContent = text;
+      return new CSS2DObject(el);
+    }
+
+    function buildSpeciesIcon(s) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: s.color, emissive: s.color, emissiveIntensity: 0.18, roughness: 0.48 });
+
+      if (s.id === 'sun') {
+        g.add(new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 24), new THREE.MeshBasicMaterial({ color: 0xfde047 })));
+        g.add(new THREE.Mesh(new THREE.SphereGeometry(0.56, 20, 20), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending })));
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const ray = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 6), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+          ray.position.set(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0);
+          ray.rotation.z = a - Math.PI / 2; g.add(ray);
+        }
+      } else if (s.id === 'grass') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.5, 10), new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.9 }));
+        trunk.position.y = -0.15; trunk.castShadow = true; g.add(trunk);
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.55, 12), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }));
+        c1.position.y = 0.2; c1.castShadow = true; g.add(c1);
+        const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.48, 12), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78 }));
+        c2.position.y = 0.46; c2.castShadow = true; g.add(c2);
+      } else if (s.id === 'honeybee') {
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.24, 6, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }));
+        body.rotation.x = Math.PI / 2; g.add(body);
+        [-0.08, 0.06].forEach(z => {
+          const st = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+          st.position.z = z; g.add(st);
+        });
+        const wMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+        [-1, 1].forEach(side => {
+          const w = new THREE.Mesh(new THREE.CircleGeometry(0.22, 12), wMat);
+          w.scale.set(1.2, 0.65, 1); w.position.set(side * 0.22, 0.16, 0); w.rotation.set(0.3, 0, side * 0.4); g.add(w);
+        });
+      } else if (s.id === 'frog') {
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.35 }));
+        body.scale.set(1.1, 0.78, 1.2); g.add(body);
+        [-0.12, 0.12].forEach(x => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+          eye.position.set(x, 0.19, 0.18); g.add(eye);
+        });
+      } else if (s.id === 'snake') {
+        const snake = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.085, 10, 24, Math.PI * 1.6), new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.45 }));
+        snake.rotation.x = Math.PI / 2; g.add(snake);
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.4 }));
+        head.position.set(0.26, 0.14, 0.08); head.rotation.x = Math.PI * 0.4; g.add(head);
+      } else if (s.id === 'deer') {
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.34, 6, 12), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 }));
+        body.rotation.z = Math.PI / 2; g.add(body);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.32, 8), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 }));
+        neck.position.set(0.22, 0.2, 0); neck.rotation.z = -0.35; g.add(neck);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.13), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }));
+        head.position.set(0.32, 0.35, 0); g.add(head);
+        [-0.08, 0.08].forEach(z => {
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.26, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+          ant.position.set(0.28, 0.5, z); ant.rotation.x = z * 3.5; g.add(ant);
+        });
+      } else if (s.id === 'tiger') {
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.38, 6, 12), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 }));
+        body.rotation.z = Math.PI / 2; g.add(body);
+        [-0.1, 0.02, 0.14].forEach(x => {
+          const st = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 6, 14), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+          st.rotation.y = Math.PI / 2; st.position.x = x; g.add(st);
+        });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 }));
+        head.position.set(0.32, 0.16, 0); g.add(head);
+      } else if (s.id === 'owl') {
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+        body.scale.set(0.88, 1.15, 0.85); g.add(body);
+        [-0.09, 0.09].forEach(x => {
+          const e = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+          e.position.set(x, 0.14, 0.19); g.add(e);
+        });
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+        beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.08, 0.25); g.add(beak);
+      } else if (s.id === 'decomposer') {
+        [[-0.14, 0, 0.22], [0.16, -0.05, 0.17], [0.02, 0.12, 0.14]].forEach(([x, z, r]) => {
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.38, r * 1.4, 10), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 }));
+          stem.position.set(x, -0.08, z); g.add(stem);
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.6 }));
+          cap.position.set(x, 0.08, z); g.add(cap);
+        });
+      } else {
+        const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), mat);
+        mesh.castShadow = true; g.add(mesh);
+      }
+      return g;
+    }
+
+    const nodeObjs = {};
+    const slotRings = {};
+    const draggableRoots = [];
+    const clickTargets = [];
+
+    SPECIES.forEach((s, idx) => {
+      // Glowing slot ring on the arena circle
+      const slotMat = new THREE.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const slot = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 32), slotMat);
+      slot.rotation.x = -Math.PI / 2;
+      slot.position.set(nodePos[s.id].x, 0.025, nodePos[s.id].z);
+      scene.add(slot);
+      slotRings[s.id] = slot;
+
+      // Staging home position in the front tray area
+      const homePos = new THREE.Vector3(-4.5 + (idx % 6) * 1.8, 0, 6.2 + Math.floor(idx / 6) * 1.4);
+
+      const group = new THREE.Group();
+      group.position.copy(homePos);
+      group.userData = { species: s, homePos };
+      scene.add(group);
+
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.64, 0.42, 24), baseMat);
+      ped.position.y = 0.21; ped.castShadow = true; ped.receiveShadow = true;
+      ped.userData = { parentGroup: group }; group.add(ped); clickTargets.push(ped);
+
+      const tRingMat = new THREE.MeshBasicMaterial({ color: s.color });
+      const tRing = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.04, 10, 32), tRingMat);
+      tRing.rotation.x = Math.PI / 2; tRing.position.y = 0.42;
+      tRing.userData = { parentGroup: group }; group.add(tRing);
+
+      const icon = buildSpeciesIcon(s);
+      icon.position.y = 0.92;
+      icon.traverse(c => { if (c.isMesh) { c.userData.parentGroup = group; clickTargets.push(c); } });
+      group.add(icon);
+
+      const lbl = makeLabel(s.en, s.trophic);
+      lbl.position.set(0, 1.55, 0); group.add(lbl);
+
+      nodeObjs[s.id] = { group, baseMat, tRingMat, icon, lbl };
+      draggableRoots.push(group);
+    });
+
+    // Yarn/Elastic Tension Lines & Energy Flow Pulses
+    const edges = EDGES.map(e => {
+      const p1 = nodePos[e.from]; const p2 = nodePos[e.to];
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      mid.y = 0.95;
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(p1.x, 0.48, p1.z),
+        mid,
+        new THREE.Vector3(p2.x, 0.48, p2.z)
+      );
+      const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(24));
+      const mat = new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72 });
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      scene.add(line);
+
+      const pulse = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      pulse.visible = false;
+      scene.add(pulse);
+
+      return { from: e.from, to: e.to, curve, line, mat, pulse, pulseT: Math.random() };
+    });
+
+    // -------------------------------------------------------------------------
+    // 5. UPDATE WEB DISRUPTION, STABILITY % & LANGUAGE
+    // -------------------------------------------------------------------------
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.remove('hidden');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function updateWebState() {
+      const collapse = removed.sun || removed.grass;
+      let activeCount = 0;
+
+      SPECIES.forEach(s => {
+        const obj = nodeObjs[s.id];
+        const isRem = removed[s.id] || (collapse && s.id !== 'sun' && s.id !== 'grass' && placed[s.id]);
+        if (placed[s.id] && !isRem) activeCount++;
+
+        obj.baseMat.color.setHex(isRem ? 0x0f172a : 0x1e293b);
+        obj.tRingMat.color.setHex(isRem ? 0xef4444 : s.color);
+        obj.icon.visible = !isRem;
+        obj.lbl.element.classList.toggle('removed', isRem);
+      });
+
+      edges.forEach(e => {
+        const bothPlaced = placed[e.from] && placed[e.to];
+        e.line.visible = bothPlaced;
+        if (!bothPlaced) { e.pulse.visible = false; return; }
+        const broken = removed[e.from] || removed[e.to] || collapse;
+        e.mat.color.setHex(broken ? 0xef4444 : 0x34d399);
+        e.mat.opacity = broken ? 0.35 : 0.72;
+        e.pulse.visible = pulseOn && !broken;
+      });
+
+      const stability = placed.sun && placed.grass ? (collapse ? 0 : Math.round((activeCount / SPECIES.length) * 100)) : 100;
+      document.getElementById('stab-val').textContent = `${stability}%`;
+      const bar = document.getElementById('stab-bar');
+      bar.style.width = `${stability}%`;
+      bar.className = 'h-full transition-all duration-300 ' + (stability > 70 ? 'bg-emerald-400' : (stability > 35 ? 'bg-amber-400' : 'bg-rose-500'));
+      document.getElementById('collapse-banner').classList.toggle('hidden', !collapse);
+
+      document.querySelectorAll('.sp-toggle-btn').forEach(b => {
+        const id = b.dataset.toggle;
+        b.classList.toggle('btn-removed', removed[id]);
+      });
+
+      if (selectedId) updateSpeciesCard();
+    }
+
+    function updateSpeciesCard() {
+      const card = document.getElementById('species-card');
+      if (!selectedId) { card.classList.add('hidden'); return; }
+      const s = SPECIES.find(item => item.id === selectedId);
+      if (!s) { card.classList.add('hidden'); return; }
+      card.classList.remove('hidden');
+      const t = I18N[lang];
+      document.getElementById('sc-dot').style.background = '#' + s.color.toString(16).padStart(6, '0');
+      document.getElementById('sc-title').textContent = lang === 'en' ? s.en : s.kn;
+      document.getElementById('sc-trophic').textContent = lang === 'en' ? s.roleEn : s.roleKn;
+      document.getElementById('sc-desc').textContent = lang === 'en' ? s.descEn : s.descKn;
+      const btn = document.getElementById('sc-toggle-btn');
+      btn.textContent = removed[s.id] ? t.restoreBtn : t.removeBtn;
+      btn.className = removed[s.id]
+        ? 'w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer'
+        : 'w-full py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer';
+    }
+
+    function updateStepUI() {
+      const t = I18N[lang];
+      document.getElementById('btn-prev').disabled = currentStep === 1;
+      document.getElementById('btn-next').classList.toggle('hidden', currentStep === 4);
+      document.getElementById('step4-controls').classList.toggle('hidden', currentStep !== 4);
+      document.getElementById('btn-auto').classList.toggle('hidden', currentStep === 4);
+
+      const pTexts = [t.p1, t.p2, t.p3, t.p4];
+      [1, 2, 3, 4].forEach(n => {
+        const p = document.getElementById('pill-' + n);
+        p.textContent = pTexts[n - 1];
+        p.className = 'flex-1 text-center py-1 rounded-lg text-[9px] sm:text-xs font-bold transition ' +
+          (n === currentStep ? 'step-pill-active' : (n < currentStep ? 'step-pill-done' : 'bg-slate-700/70 text-slate-300'));
+      });
+
+      document.getElementById('ui-step-prompt').textContent = t[`step${currentStep}Prompt`];
+
+      const badge = document.getElementById('ui-step-badge');
+      if (currentStep < 4) {
+        const stepSpecies = SPECIES.filter(s => s.step === currentStep);
+        const cnt = stepSpecies.filter(s => placed[s.id]).length;
+        badge.textContent = t.placedFmt(cnt, stepSpecies.length);
+      } else {
+        badge.textContent = t.readyTest;
+      }
+
+      SPECIES.forEach(s => {
+        const isCurrent = s.step === currentStep && !placed[s.id];
+        slotRings[s.id].visible = isCurrent;
+        nodeObjs[s.id].group.visible = placed[s.id] || s.step <= currentStep;
+      });
+      updateWebState();
+    }
+
+    function autoArrange() {
+      SPECIES.forEach(s => {
+        placed[s.id] = true;
+        removed[s.id] = false;
+        nodeObjs[s.id].group.position.copy(nodePos[s.id]);
+      });
+      currentStep = 4;
+      updateStepUI();
+      playChime();
+      showToast(I18N[lang].toastAuto);
+    }
+
+    function applyLanguage() {
+      const t = I18N[lang];
+      document.getElementById('ui-title').textContent = t.title;
+      document.getElementById('ui-subtitle').textContent = t.subtitle;
+      document.getElementById('btn-lang').textContent = t.langBtn;
+      document.getElementById('ui-lbl-btn').textContent = labelsVisible ? t.labelsOn : t.labelsOff;
+      document.getElementById('ui-info-btn').textContent = t.infoBtn;
+      document.getElementById('ui-stab-lbl').textContent = t.stabLbl;
+      document.getElementById('ui-prev-btn').textContent = t.prevBtn;
+      document.getElementById('ui-next-btn').textContent = t.nextBtn;
+      document.getElementById('ui-auto-btn').textContent = t.autoBtn;
+      document.getElementById('ui-reset-btn').textContent = t.resetBtn;
+      document.getElementById('ui-pulse-btn').textContent = pulseOn ? t.pulseOn : t.pulseOff;
+      document.getElementById('ui-collapse-msg').textContent = t.collapseMsg;
+      document.getElementById('info-modal-title').textContent = t.infoTitle;
+      document.getElementById('info-modal-body').innerHTML = t.infoHTML;
+
+      SPECIES.forEach(s => { nodeObjs[s.id].lbl.element.textContent = lang === 'en' ? s.en : s.kn; });
+      document.querySelectorAll('.sp-toggle-btn').forEach(b => {
+        const sp = SPECIES.find(x => x.id === b.dataset.toggle);
+        if (sp) b.textContent = lang === 'en' ? sp.en.split('/')[0] : sp.kn.split(' ')[0];
+      });
+      updateStepUI();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. FULL 3D RAYCAST DRAG-AND-DROP & CLICK TO INSPECT
+    // -------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const dragPoint = new THREE.Vector3();
+    let draggedGroup = null;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    function getNDC(e) {
+      const r = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    }
+
+    function findSpeciesRoot(obj) {
+      let curr = obj;
+      while (curr) {
+        if (curr.userData && curr.userData.species) return curr;
+        curr = curr.parent;
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      getNDC(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (currentStep < 4) {
+        const allowed = draggableRoots.filter(g => g.userData.species.step === currentStep && !placed[g.userData.species.id]);
+        const hits = raycaster.intersectObjects(allowed, true);
+        if (hits.length > 0) {
+          const root = findSpeciesRoot(hits[0].object);
+          if (root) {
+            draggedGroup = root;
+            controls.enabled = false;
+            renderer.domElement.style.cursor = 'grabbing';
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!draggedGroup) return;
+      getNDC(e);
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+        draggedGroup.position.x = THREE.MathUtils.clamp(dragPoint.x, -6.5, 6.5);
+        draggedGroup.position.z = THREE.MathUtils.clamp(dragPoint.z, -6.5, 8.2);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (draggedGroup) {
+        const s = draggedGroup.userData.species;
+        if (s) {
+          const target = nodePos[s.id];
+          if (Math.hypot(draggedGroup.position.x - target.x, draggedGroup.position.z - target.z) < 1.65) {
+            placed[s.id] = true;
+            draggedGroup.position.copy(target);
+            playChime(); showToast(I18N[lang].toastSnap);
+            const stepSpecies = SPECIES.filter(item => item.step === currentStep);
+            if (stepSpecies.every(item => placed[item.id]) && currentStep < 4) {
+              setTimeout(() => { currentStep++; updateStepUI(); }, 450);
+            }
+          } else {
+            draggedGroup.position.copy(draggedGroup.userData.homePos);
+          }
+        }
+        draggedGroup = null;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'grab';
+        updateStepUI();
+        return;
+      }
+
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 6) {
+        getNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickTargets, false);
+        if (hits.length > 0) {
+          const root = findSpeciesRoot(hits[0].object);
+          if (root?.userData?.species) {
+            selectedId = root.userData.species.id;
+            updateSpeciesCard();
+          }
+        }
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. UI BUTTON LISTENERS
+    // -------------------------------------------------------------------------
+    document.getElementById('btn-prev').addEventListener('click', () => { if (currentStep > 1) { currentStep--; updateStepUI(); } });
+    document.getElementById('btn-next').addEventListener('click', () => {
+      SPECIES.filter(s => s.step === currentStep).forEach(s => { placed[s.id] = true; nodeObjs[s.id].group.position.copy(nodePos[s.id]); });
+      if (currentStep < 4) { currentStep++; updateStepUI(); }
+    });
+    document.getElementById('btn-auto').addEventListener('click', autoArrange);
+
+    document.querySelectorAll('.sp-toggle-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.toggle;
+        removed[id] = !removed[id];
+        updateWebState();
+      });
+    });
+
+    document.getElementById('sc-toggle-btn').addEventListener('click', () => {
+      if (!selectedId) return;
+      removed[selectedId] = !removed[selectedId];
+      updateWebState();
+    });
+    document.getElementById('sc-close').addEventListener('click', () => { selectedId = null; updateSpeciesCard(); });
+
+    document.getElementById('btn-pulse').addEventListener('click', (e) => {
+      pulseOn = !pulseOn;
+      e.currentTarget.classList.toggle('btn-active', pulseOn);
+      document.getElementById('ui-pulse-btn').textContent = pulseOn ? I18N[lang].pulseOn : I18N[lang].pulseOff;
+      updateWebState();
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.cam;
+        document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('btn-active', b.dataset.cam === mode));
+        const p = CAM_PRESETS[mode];
+        camAnim = { pos: p.pos.clone(), target: p.target.clone() };
+      });
+    });
+
+    document.getElementById('btn-labels').addEventListener('click', (e) => {
+      labelsVisible = !labelsVisible;
+      document.getElementById('label-container').classList.toggle('labels-hidden', !labelsVisible);
+      e.currentTarget.classList.toggle('btn-active', labelsVisible);
+      document.getElementById('ui-lbl-btn').textContent = labelsVisible ? I18N[lang].labelsOn : I18N[lang].labelsOff;
+    });
+
+    document.getElementById('btn-lang').addEventListener('click', () => { lang = lang === 'en' ? 'kn' : 'en'; applyLanguage(); });
+    document.getElementById('btn-info').addEventListener('click', () => document.getElementById('info-modal').classList.remove('hidden'));
+    document.getElementById('info-close').addEventListener('click', () => document.getElementById('info-modal').classList.add('hidden'));
+    document.getElementById('info-modal').addEventListener('click', (e) => { if (e.target.id === 'info-modal') document.getElementById('info-modal').classList.add('hidden'); });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      currentStep = 1; selectedId = null;
+      SPECIES.forEach(s => {
+        placed[s.id] = false; removed[s.id] = false;
+        nodeObjs[s.id].group.position.copy(nodeObjs[s.id].group.userData.homePos);
+      });
+      updateSpeciesCard();
+      updateStepUI();
+      showToast(I18N[lang].toastReset);
+    });
+
+    // -------------------------------------------------------------------------
+    // 8. ANIMATION LOOP (Fireflies, Gentle Hovering & Energy Flow Pulses)
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    let tSec = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      tSec += dt;
+
+      if (camAnim) {
+        camera.position.lerp(camAnim.pos, dt * 5);
+        controls.target.lerp(camAnim.target, dt * 5);
+        if (camera.position.distanceTo(camAnim.pos) < 0.05) camAnim = null;
+      }
+      controls.update();
+
+      const posAttr = fireflies.geometry.attributes.position;
+      for (let i = 0; i < fireflyCount; i++) {
+        posAttr.setY(i, posAttr.getY(i) + Math.sin(tSec * 1.1 + i) * 0.002);
+      }
+      posAttr.needsUpdate = true;
+
+      SPECIES.forEach((s, idx) => {
+        const obj = nodeObjs[s.id];
+        if (placed[s.id] && !removed[s.id]) {
+          obj.icon.position.y = 0.92 + Math.sin(tSec * 2.1 + idx) * 0.05;
+        }
+      });
+
+      edges.forEach((e) => {
+        if (!e.pulse.visible) return;
+        e.pulseT = (e.pulseT + dt * 0.42) % 1;
+        e.pulse.position.copy(e.curve.getPoint(e.pulseT));
+      });
+
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = () => {
+      applyLanguage();
+      animate();
+    };
+  </script>
+</body>
+</html>
